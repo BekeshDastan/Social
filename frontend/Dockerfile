@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Stage 1 — сборка React
 FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package*.json ./

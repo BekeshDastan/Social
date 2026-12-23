@@ -2,7 +2,7 @@
 FROM golang:1.25-alpine AS builder
 WORKDIR /src
 
-COPY go.work go.work.sum ./
+COPY go.work* ./
 COPY gen/go/ gen/go/
 COPY backend/notification/ backend/notification/
 
