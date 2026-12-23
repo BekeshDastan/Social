@@ -267,6 +267,32 @@ func TestCommentRepo_CreateAndList(t *testing.T) {
 	assert.Len(t, comments, 3)
 }
 
+func TestSaveRepo_ListSavedPosts(t *testing.T) {
+	db := setupTestDB(t)
+	posts := pginfra.NewPostRepo(db)
+	saves := pginfra.NewSaveRepo(db)
+	ctx := context.Background()
+	post := buildTestPost(uuid.New())
+	userID := uuid.New()
+	require.NoError(t, posts.Create(ctx, post))
+	require.NoError(t, saves.Save(ctx, post.ID, userID))
+
+	got, err := saves.ListSavedPosts(ctx, userID, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, post.ID, got[0].ID)
+	assert.WithinDuration(t, post.CreatedAt, got[0].CreatedAt, time.Millisecond)
+
+	other, err := saves.ListSavedPosts(ctx, uuid.New(), 10, 0)
+	require.NoError(t, err)
+	assert.Empty(t, other)
+
+	require.NoError(t, posts.SoftDelete(ctx, post.ID))
+	got, err = saves.ListSavedPosts(ctx, userID, 10, 0)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
 func TestLikeRepo_LikeUnlike(t *testing.T) {
 	db := setupTestDB(t)
 	postRepo := pginfra.NewPostRepo(db)

@@ -103,7 +103,8 @@ func (r postRow) toDomain() (*domain.Post, error) {
 	}, nil
 }
 
-const postCols = `id, author_id, caption, media_urls, tags, likes_count, comments_count, created_at, updated_at, deleted_at`
+const postCols = `posts.id, posts.author_id, posts.caption, posts.media_urls, posts.tags,
+                  posts.likes_count, posts.comments_count, posts.created_at, posts.updated_at, posts.deleted_at`
 
 func (repo *PostRepo) Create(ctx context.Context, p *domain.Post) error {
 	q := querier(ctx, repo.db)
@@ -273,11 +274,11 @@ func (repo *SaveRepo) IsSaved(ctx context.Context, postID, userID uuid.UUID) (bo
 }
 
 func (repo *SaveRepo) ListSavedPosts(ctx context.Context, userID uuid.UUID, limit, offset int) ([]*domain.Post, error) {
-	stmt := `SELECT p.` + postCols + `
-	         FROM posts p
-	         JOIN saves s ON s.post_id = p.id
-	         WHERE s.user_id = $1 AND p.deleted_at IS NULL
-	         ORDER BY s.created_at DESC
+	stmt := `SELECT ` + postCols + `
+	         FROM posts
+	         JOIN saves s ON s.post_id = posts.id
+	         WHERE s.user_id = $1 AND posts.deleted_at IS NULL
+	         ORDER BY s.created_at DESC, posts.id
 	         LIMIT $2 OFFSET $3`
 	var rows []postRow
 	if err := repo.db.SelectContext(ctx, &rows, stmt, userID.String(), limit, offset); err != nil {
