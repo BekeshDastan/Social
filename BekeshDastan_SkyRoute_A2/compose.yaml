@@ -1,0 +1,112 @@
+# Isolated Social lab. Only the web UI is published to the host.
+name: bekesh-skyroute-a2
+
+x-backend: &backend
+  image: bekesh-skyroute-a2-backend:local
+  pull_policy: never
+  working_dir: /app
+  depends_on:
+    postgres: {condition: service_healthy}
+    nats: {condition: service_healthy}
+    redis: {condition: service_started}
+  environment: &env
+    POSTGRES_HOST: postgres
+    POSTGRES_USER: social
+    POSTGRES_PASSWORD: local_fixture
+    REDIS_ADDR: redis:6379
+    NATS_URL: nats://nats:4222
+    SMTP_HOST: mailhog
+    SMTP_PORT: 1025
+    APP_URL: http://127.0.0.1:18320
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: social
+      POSTGRES_PASSWORD: local_fixture
+      POSTGRES_DB: postgres
+    tmpfs: [/var/lib/postgresql/data]
+    volumes:
+      - ${SOCIAL_SRC:-./social}/deploy/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U social -d postgres"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    tmpfs: [/data]
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
+      interval: 2s
+      timeout: 4s
+      retries: 25
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+  minio:
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    environment:
+      RUSTFS_ACCESS_KEY: minioadmin
+      RUSTFS_SECRET_KEY: minioadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+    tmpfs: [/data:mode=1777]
+  user:
+    <<: *backend
+    build:
+      context: ${SOCIAL_SRC:-./social}
+      dockerfile: ${LAB_DOCKERFILE:-../lab.Dockerfile}
+    command: ["user"]
+    environment:
+      <<: *env
+      JWT_PRIVATE_KEY_PATH: /tmp/private.pem
+      JWT_PUBLIC_KEY_PATH: /tmp/public.pem
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:51051/health"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  post:
+    <<: *backend
+    command: ["post"]
+  chat:
+    <<: *backend
+    command: ["chat"]
+  notification:
+    <<: *backend
+    command: ["notification"]
+  story:
+    <<: *backend
+    command: ["story"]
+  gateway:
+    <<: *backend
+    command: ["gateway"]
+    depends_on:
+      user: {condition: service_healthy}
+      post: {condition: service_started}
+      chat: {condition: service_started}
+      notification: {condition: service_started}
+      story: {condition: service_started}
+      minio: {condition: service_started}
+    environment:
+      USER_GRPC_ADDR: user:50051
+      POST_GRPC_ADDR: post:50052
+      CHAT_GRPC_ADDR: chat:50053
+      NOTIFICATION_GRPC_ADDR: notification:50055
+      STORY_GRPC_ADDR: story:50054
+      ALLOWED_ORIGIN: http://127.0.0.1:18320
+      ADMIN_EMAILS: ""
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/health"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  frontend:
+    build: ${SOCIAL_SRC:-./social}/frontend
+    depends_on:
+      gateway: {condition: service_healthy}
+    ports: ["127.0.0.1:18320:80"]
