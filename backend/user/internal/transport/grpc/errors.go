@@ -31,9 +31,6 @@ func domainErr(err error) error {
 		errors.Is(err, domain.ErrTokenRevoked):
 		return status.Error(codes.Unauthenticated, err.Error())
 
-	case errors.Is(err, domain.ErrEmailNotVerified):
-		return status.Error(codes.FailedPrecondition, err.Error())
-
 	case errors.Is(err, domain.ErrAccountDeleted),
 		errors.Is(err, domain.ErrForbidden):
 		return status.Error(codes.PermissionDenied, err.Error())

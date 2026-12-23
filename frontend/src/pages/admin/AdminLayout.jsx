@@ -126,6 +126,7 @@ export default function AdminLayout() {
 
 function AccessDenied() {
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
   return (
     <div
       className="fixed inset-0 flex flex-col items-center justify-center gap-5 text-center px-4"
@@ -139,8 +140,11 @@ function AccessDenied() {
       </div>
       <div>
         <h1 className="text-2xl font-bold text-hi mb-2">Access Denied</h1>
-        <p className="text-lo text-sm">You don't have permission to access the admin panel.</p>
+        <p className="text-lo text-sm">Admin access requires a verified email on the admin list.</p>
       </div>
+      {!user?.is_verified && (
+        <Link to="/verify-email" className="text-accent text-sm">Verify your email</Link>
+      )}
       <button onClick={() => navigate('/')} className="btn-primary px-6 py-2.5 text-sm">
         Go Home
       </button>

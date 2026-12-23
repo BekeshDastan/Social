@@ -56,7 +56,9 @@ api.interceptors.response.use(
       toast.error('Slow down! Try again in a moment.')
     }
 
-    if (status !== 401 || original._retry) {
+    // A rejected password or one-time link cannot be fixed by rotating the session.
+    const publicAuth = original?.url?.startsWith('/auth/') && original.url !== '/auth/change-password'
+    if (status !== 401 || original._retry || publicAuth) {
       return Promise.reject(error)
     }
 

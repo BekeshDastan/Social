@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom'
 import {
   Home, Compass, BookOpen, MessageCircle,
   Bell, User, Settings, LogOut, Aperture, Sun, Moon, PlusSquare,
@@ -61,6 +61,7 @@ export default function AppLayout() {
   const { user, logout } = useAuthStore()
   const { theme, toggleTheme } = useThemeStore()
   const navigate = useNavigate()
+  const ownProfile = useMatch('/profile')
   const [unreadNotifs, setUnreadNotifs] = useState(0)
   const [showCreatePost, setShowCreatePost] = useState(false)
 
@@ -178,6 +179,17 @@ export default function AppLayout() {
 
       {/* ── Main ──────────────────────────────────────────── */}
       <main className="flex-1 min-w-0">
+        {ownProfile && (
+          <div className="md:hidden flex items-center justify-between px-4 pt-4 text-sm text-lo">
+            <NavLink to="/notifications" className="flex items-center gap-2 py-2">
+              <Bell size={16} /> Notifications
+              {unreadNotifs > 0 && <span className="text-accent">{unreadNotifs}</span>}
+            </NavLink>
+            <button onClick={handleLogout} className="flex items-center gap-2 py-2">
+              <LogOut size={16} /> Log out
+            </button>
+          </div>
+        )}
         <Outlet />
       </main>
 

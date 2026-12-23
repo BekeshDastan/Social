@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import {
   setLogoutCallback,
@@ -70,6 +70,7 @@ export default function App() {
   const { login, logout, setLoading, isAuthenticated } = useAuthStore()
   const connect    = useWsStore((s) => s.connect)
   const disconnect = useWsStore((s) => s.disconnect)
+  const restoreStarted = useRef(false)
 
   /* Register the logout callback so api.js can call it on refresh failure */
   useEffect(() => {
@@ -87,6 +88,9 @@ export default function App() {
 
   /* Try to restore session using refresh token from localStorage */
   useEffect(() => {
+    // Refresh tokens are single-use, including when StrictMode repeats effects.
+    if (restoreStarted.current) return
+    restoreStarted.current = true
     const rt = getRefreshToken()
     if (!rt) {
       setLoading(false)

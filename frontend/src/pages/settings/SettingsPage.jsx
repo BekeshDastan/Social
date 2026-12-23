@@ -15,21 +15,22 @@ const TABS = ['Profile', 'Security', 'Privacy', 'Notifications']
 
 export default function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = searchParams.get('tab') ?? 'Profile'
+  const requestedTab = searchParams.get('tab')?.toLowerCase()
+  const tab = TABS.find((name) => name.toLowerCase() === requestedTab) ?? 'Profile'
   function setTab(t) { setSearchParams({ tab: t }) }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
+    <div className="max-w-4xl mx-auto px-4 pt-6 pb-24 md:pb-6">
       <h1 className="text-2xl font-bold text-hi mb-6">Settings</h1>
 
-      <div className="flex gap-6">
+      <div className="flex flex-col md:flex-row gap-4 md:gap-6">
         {/* Left sub-nav */}
-        <nav className="w-44 shrink-0 space-y-0.5">
+        <nav className="flex flex-wrap md:block md:w-44 shrink-0 gap-1 md:space-y-0.5">
           {TABS.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className="w-full text-left px-3 py-2.5 rounded-btn text-sm font-medium transition-colors"
+              className="md:w-full text-left px-3 py-2.5 rounded-btn text-sm font-medium transition-colors"
               style={{
                 background: tab === t ? 'var(--surface-high)' : 'transparent',
                 color:      tab === t ? 'var(--text-1)' : 'var(--text-2)',
@@ -60,9 +61,7 @@ function ProfileTab() {
 
   const [form, setForm] = useState({
     full_name: user?.full_name ?? '',
-    username:  user?.username  ?? '',
     bio:       user?.bio       ?? '',
-    email:     user?.email     ?? '',
   })
   const [saving,          setSaving]          = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -78,9 +77,10 @@ function ProfileTab() {
     setUploadingAvatar(true)
     try {
       const { data: urlData } = await api.get('/media/upload-url', { params: { type: 'avatar' } })
-      await fetch(urlData.upload_url, {
+      const upload = await fetch(urlData.upload_url, {
         method: 'PUT', body: file, headers: { 'Content-Type': file.type },
       })
+      if (!upload.ok) throw new Error('Upload failed')
       const { data } = await api.put('/users/avatar', { avatar_url: urlData.media_url })
       setUser({ ...user, avatar_url: data.avatar_url ?? urlData.media_url })
       toast.success('Photo updated!')
@@ -91,8 +91,8 @@ function ProfileTab() {
   async function saveProfile() {
     setSaving(true)
     try {
-      const { data } = await api.put('/users/me', form)
-      setUser({ ...user, ...data })
+      const { data } = await api.put('/users/me', { ...form, is_private: user.is_private ?? false })
+      setUser(data)
       toast.success('Profile saved!')
     } catch (err) {
       toast.error(err?.response?.data?.message ?? 'Failed to save profile')
@@ -147,12 +147,12 @@ function ProfileTab() {
 
         {/* Fields */}
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <Field label="Full Name">
               <input type="text" value={form.full_name} onChange={field('full_name')} className="input-base text-sm" />
             </Field>
             <Field label="Username">
-              <input type="text" value={form.username} onChange={field('username')} className="input-base text-sm" />
+              <input type="text" value={user?.username ?? ''} readOnly className="input-base text-sm text-lo" />
             </Field>
           </div>
           <Field label={`Bio (${form.bio.length}/150)`}>
@@ -166,7 +166,7 @@ function ProfileTab() {
             />
           </Field>
           <Field label="Email">
-            <input type="email" value={form.email} onChange={field('email')} className="input-base text-sm" />
+            <input type="email" value={user?.email ?? ''} readOnly className="input-base text-sm text-lo" />
           </Field>
         </div>
 
@@ -336,9 +336,13 @@ function PrivacyTab() {
     const next = !isPrivate
     setSaving(true)
     try {
-      await api.put('/users/me', { is_private: next })
+      const { data } = await api.put('/users/me', {
+        full_name: user.full_name ?? '',
+        bio: user.bio ?? '',
+        is_private: next,
+      })
       setIsPrivate(next)
-      setUser({ ...user, is_private: next })
+      setUser(data)
       toast.success(next ? 'Account set to private' : 'Account set to public')
     } catch { toast.error('Failed to update') }
     finally { setSaving(false) }

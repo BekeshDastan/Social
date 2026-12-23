@@ -107,46 +107,34 @@ func (uc *AuthUseCase) Register(ctx context.Context, rawEmail, rawUsername, rawP
 		UpdatedAt:    time.Now(),
 	}
 
-	evToken, err := generateSecureToken()
-	if err != nil {
-		return nil, nil, fmt.Errorf("generate verification token: %w", err)
-	}
-	ev := &domain.EmailVerification{
-		Token:     evToken,
-		UserID:    user.ID,
-		ExpiresAt: time.Now().Add(24 * time.Hour),
-		CreatedAt: time.Now(),
-	}
-
+	// Commit the account and its first session together.
+	var pair *TokenPair
 	if err = uc.tx.WithinTransaction(ctx, func(ctx context.Context) error {
 		if err := uc.users.Create(ctx, user); err != nil {
 			return fmt.Errorf("create user: %w", err)
 		}
-		if err := uc.tokens.SaveEmailVerification(ctx, ev); err != nil {
-			return fmt.Errorf("save email verification: %w", err)
-		}
-		return nil
+		var issueErr error
+		pair, issueErr = uc.issuePair(ctx, user)
+		return issueErr
 	}); err != nil {
 		return nil, nil, err
 	}
 
-	pair, err := uc.issuePair(ctx, user)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	_ = uc.publisher.Publish(ctx, domain.EventUserRegistered, map[string]string{
-		"user_id":            user.ID.String(),
-		"email":              string(user.Email),
-		"username":           string(user.Username),
-		"verification_token": evToken,
+		"user_id":  user.ID.String(),
+		"email":    string(user.Email),
+		"username": string(user.Username),
 	})
 
 	return user, pair, nil
 }
 
 func (uc *AuthUseCase) Login(ctx context.Context, rawEmail, rawPassword string) (*domain.User, *TokenPair, error) {
-	user, err := uc.users.GetByEmail(ctx, rawEmail)
+	email, err := domain.NewEmail(rawEmail)
+	if err != nil {
+		return nil, nil, domain.ErrInvalidCredentials
+	}
+	user, err := uc.users.GetByEmail(ctx, string(email))
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return nil, nil, domain.ErrInvalidCredentials
@@ -156,9 +144,6 @@ func (uc *AuthUseCase) Login(ctx context.Context, rawEmail, rawPassword string) 
 
 	if user.IsDeleted() {
 		return nil, nil, domain.ErrAccountDeleted
-	}
-	if !user.IsVerified {
-		return nil, nil, domain.ErrEmailNotVerified
 	}
 	if err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(rawPassword)); err != nil {
 		return nil, nil, domain.ErrInvalidCredentials

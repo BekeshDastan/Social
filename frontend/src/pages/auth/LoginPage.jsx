@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 import api, { setRefreshToken } from '../../lib/api'
 import useAuthStore from '../../store/authStore'
 
@@ -71,8 +70,9 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {/* Email */}
         <div>
-          <label className="block text-xs font-medium text-lo mb-1.5">Email</label>
+          <label htmlFor="email" className="block text-xs font-medium text-lo mb-1.5">Email</label>
           <input
+            id="email"
             type="email"
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
@@ -88,7 +88,7 @@ export default function LoginPage() {
         {/* Password */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs font-medium text-lo">Password</label>
+            <label htmlFor="password" className="text-xs font-medium text-lo">Password</label>
             <Link
               to="/forgot-password"
               className="text-xs transition-colors"
@@ -99,6 +99,7 @@ export default function LoginPage() {
           </div>
           <div className="relative">
             <input
+              id="password"
               type={showPw ? 'text' : 'password'}
               value={form.password}
               onChange={(e) => set('password', e.target.value)}
@@ -108,6 +109,7 @@ export default function LoginPage() {
             />
             <button
               type="button"
+              aria-label={showPw ? 'Hide password' : 'Show password'}
               onClick={() => setShowPw((v) => !v)}
               className="absolute right-3 top-1/2 -translate-y-1/2 transition-colors"
               style={{ color: 'var(--text-2)' }}

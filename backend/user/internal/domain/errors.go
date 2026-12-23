@@ -7,7 +7,6 @@ var (
 	ErrEmailTaken         = errors.New("email already taken")
 	ErrUsernameTaken      = errors.New("username already taken")
 	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrEmailNotVerified   = errors.New("email not verified")
 	ErrAccountDeleted     = errors.New("account deleted")
 	ErrTokenExpired       = errors.New("token expired")
 	ErrTokenInvalid       = errors.New("token invalid")

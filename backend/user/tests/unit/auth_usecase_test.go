@@ -178,7 +178,6 @@ func TestRegister_Success(t *testing.T) {
 	users.On("GetByEmail", mock.Anything, "alice@example.com").Return(nil, domain.ErrNotFound)
 	users.On("GetByUsername", mock.Anything, "alice").Return(nil, domain.ErrNotFound)
 	users.On("Create", mock.Anything, mock.AnythingOfType("*domain.User")).Return(nil)
-	tokens.On("SaveEmailVerification", mock.Anything, mock.AnythingOfType("*domain.EmailVerification")).Return(nil)
 	tokens.On("SaveRefreshToken", mock.Anything, mock.AnythingOfType("*domain.RefreshToken")).Return(nil)
 	pub.On("Publish", mock.Anything, domain.EventUserRegistered, mock.Anything).Return(nil)
 
@@ -191,7 +190,15 @@ func TestRegister_Success(t *testing.T) {
 	assert.NotEmpty(t, pair.RefreshToken)
 	assert.Equal(t, domain.Username("alice"), user.Username)
 	assert.False(t, user.IsVerified)
-	pub.AssertCalled(t, "Publish", mock.Anything, domain.EventUserRegistered, mock.Anything)
+	tokens.AssertNotCalled(t, "SaveEmailVerification", mock.Anything, mock.Anything)
+	pub.AssertCalled(t, "Publish", mock.Anything, domain.EventUserRegistered, map[string]string{
+		"user_id":  user.ID.String(),
+		"email":    "alice@example.com",
+		"username": "alice",
+	})
+	claims, err := uc.ValidateToken(context.Background(), pair.AccessToken)
+	require.NoError(t, err)
+	assert.Equal(t, user.ID, claims.UserID)
 }
 
 func TestRegister_EmailTaken(t *testing.T) {
@@ -264,8 +271,9 @@ func TestLogin_WrongPassword(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrInvalidCredentials)
 }
 
-func TestLogin_EmailNotVerified(t *testing.T) {
+func TestLogin_WithoutEmailVerification(t *testing.T) {
 	users := &mockUserRepo{}
+	tokens := &mockTokenRepo{}
 	storedUser := &domain.User{
 		ID:           uuid.New(),
 		PasswordHash: testBcryptHash(t, "password123"),
@@ -273,9 +281,16 @@ func TestLogin_EmailNotVerified(t *testing.T) {
 	}
 	users.On("GetByEmail", mock.Anything, "alice@example.com").Return(storedUser, nil)
 
-	uc := newAuthUC(t, users, &mockTokenRepo{}, &mockCache{}, &mockPublisher{})
-	_, _, err := uc.Login(context.Background(), "alice@example.com", "password123")
-	assert.ErrorIs(t, err, domain.ErrEmailNotVerified)
+	uc := newAuthUC(t, users, tokens, &mockCache{}, &mockPublisher{})
+	_, _, err := uc.Login(context.Background(), "alice@example.com", "wrongpassword")
+	require.ErrorIs(t, err, domain.ErrInvalidCredentials)
+
+	tokens.On("SaveRefreshToken", mock.Anything, mock.AnythingOfType("*domain.RefreshToken")).Return(nil)
+	user, pair, err := uc.Login(context.Background(), " Alice@Example.com ", "password123")
+	require.NoError(t, err)
+	assert.False(t, user.IsVerified)
+	assert.NotEmpty(t, pair.AccessToken)
+	assert.NotEmpty(t, pair.RefreshToken)
 }
 
 func TestLogin_UserNotFound_ReturnsInvalidCredentials(t *testing.T) {

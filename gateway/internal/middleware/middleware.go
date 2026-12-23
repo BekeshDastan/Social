@@ -66,7 +66,7 @@ func Auth(userClient userv1.UserServiceClient) gin.HandlerFunc {
 	}
 }
 
-// Admin checks that the caller's email is in the allowlist.
+// Admin requires proof of ownership of an allowlisted email address.
 // Must be chained after Auth.
 func Admin(userClient userv1.UserServiceClient, adminEmails []string) gin.HandlerFunc {
 	allow := make(map[string]struct{}, len(adminEmails))
@@ -84,11 +84,11 @@ func Admin(userClient userv1.UserServiceClient, adminEmails []string) gin.Handle
 			return
 		}
 		resp, err := userClient.GetProfile(c.Request.Context(), &userv1.GetProfileRequest{UserId: uid})
-		if err != nil || resp.User == nil {
+		if err != nil || resp.GetUser() == nil {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 			return
 		}
-		if _, ok := allow[strings.ToLower(resp.User.Email)]; !ok {
+		if _, ok := allow[strings.ToLower(resp.User.Email)]; !ok || !resp.User.IsVerified {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "admin access required"})
 			return
 		}
